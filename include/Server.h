@@ -1,27 +1,31 @@
 #pragma once
 #include <vector>
 #include <thread>
-#include <memory>
+#include <atomic>
+#include <cstdint>
+
 #ifdef _WIN32
     #include <winsock2.h>
+    typedef int socklen_t;
 #else
-    #include <sys/socket.h>
+    typedef int SOCKET;
+    #define INVALID_SOCKET (-1)
 #endif
 
 class Server {
 public:
-    Server(uint16_t port);
+    explicit Server(uint16_t port);
     ~Server();
-    
+
     void start();
     void stop();
 
 private:
     void acceptConnections();
     void handleClient(SOCKET client_socket);
-    
+
     uint16_t port_;
-    SOCKET server_socket_;
+    SOCKET server_socket_ = INVALID_SOCKET;
+    std::atomic<bool> running_;
     std::vector<std::thread> clients_;
-    bool running_;
 };

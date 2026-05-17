@@ -1,5 +1,5 @@
 #include "KeyValueStore.h"
-#include <mutex>  // <-- ДОБАВИТЬ для std::unique_lock, std::shared_lock
+#include <mutex>
 
 KeyValueStore& KeyValueStore::getInstance() {
     static KeyValueStore instance;
@@ -7,7 +7,7 @@ KeyValueStore& KeyValueStore::getInstance() {
 }
 
 std::optional<std::string> KeyValueStore::get(const std::string& key) {
-    std::shared_lock<std::shared_mutex> lock(mutex_);
+    std::shared_lock<std::shared_mutex> lock(mutex_); // Разрешаем параллельное чтение
     auto it = storage_.find(key);
     if (it != storage_.end()) {
         return it->second;
@@ -16,28 +16,16 @@ std::optional<std::string> KeyValueStore::get(const std::string& key) {
 }
 
 void KeyValueStore::set(const std::string& key, const std::string& value) {
-    std::unique_lock<std::shared_mutex> lock(mutex_);
+    std::unique_lock<std::shared_mutex> lock(mutex_); // Эксклюзивная запись
     storage_[key] = value;
 }
 
 void KeyValueStore::remove(const std::string& key) {
-    std::unique_lock<std::shared_mutex> lock(mutex_);
+    std::unique_lock<std::shared_mutex> lock(mutex_); // Эксклюзивное удаление
     storage_.erase(key);
 }
 
 bool KeyValueStore::exists(const std::string& key) {
     std::shared_lock<std::shared_mutex> lock(mutex_);
     return storage_.find(key) != storage_.end();
-}
-
-std::unordered_map<std::string, std::string> KeyValueStore::getSnapshot() {
-    std::shared_lock<std::shared_mutex> lock(mutex_);
-    return storage_;
-}
-
-void KeyValueStore::applyChanges(const std::unordered_map<std::string, std::string>& changes) {
-    std::unique_lock<std::shared_mutex> lock(mutex_);
-    for (const auto& [key, value] : changes) {
-        storage_[key] = value;
-    }
 }

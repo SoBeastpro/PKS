@@ -1,18 +1,16 @@
 #include "ClientHandler.h"
+#include "Command.h"
 #include <sstream>
 #include <algorithm>
-#include <vector>    // <-- ДОБАВИТЬ
-#include <iostream>  // <-- ДОБАВИТЬ для отладки
+#include <iostream>
+
 #ifdef _WIN32
     #include <ws2tcpip.h>
 #else
     #include <unistd.h>
-    #include <cstring>
 #endif
 
-ClientHandler::ClientHandler(SOCKET client_socket)
-    : client_socket_(client_socket), 
-      store_(KeyValueStore::getInstance()) {} 
+ClientHandler::ClientHandler(SOCKET client_socket) : client_socket_(client_socket) {}
 
 void ClientHandler::handleClient() {
     char buffer[1024];
@@ -23,12 +21,8 @@ void ClientHandler::handleClient() {
         }
         buffer[bytes_received] = '\0';
         
-        std::string raw_command(buffer);
-        std::string command = trim(raw_command);
-
-        if (command.empty()) {
-            continue; 
-        }
+        std::string command = trim(std::string(buffer));
+        if (command.empty()) continue;
 
         std::string response = processCommand(command);
 
@@ -42,80 +36,21 @@ void ClientHandler::handleClient() {
 #else
     close(client_socket_);
 #endif
+    std::cout << "[Network] Client disconnected.\n";
 }
 
 std::string ClientHandler::processCommand(const std::string& command) {
     auto tokens = tokenize(command);
-    if (tokens.empty()) {
-        return "ERROR: Empty command\n";
+    
+    // Паттерн Interpreter: разбираем токены и строим объект команды
+    auto command_obj = CommandParser::parse(tokens);
+    
+    if (!command_obj) {
+        return "ERROR: Unknown or syntax invalid command\n";
     }
     
-    std::string cmd = tokens[0];
-    std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::toupper);
-    
-    if (cmd == "GET" && tokens.size() == 2) {
-        return handleGet(tokens[1]);
-    } else if (cmd == "SET" && tokens.size() == 3) {
-        return handleSet(tokens[1], tokens[2]);
-    } else if (cmd == "DELETE" && tokens.size() == 2) {
-        return handleDelete(tokens[1]);
-    } else if (cmd == "EXISTS" && tokens.size() == 2) {
-        return handleExists(tokens[1]);
-    } else if (cmd == "BEGIN") {
-        return handleBegin();
-    } else if (cmd == "COMMIT") {
-        return handleCommit();
-    } else if (cmd == "ROLLBACK") {
-        return handleRollback();
-    } else {
-        return "ERROR: Unknown command\n";
-    }
-}
-
-std::string ClientHandler::handleGet(const std::string& key) {
-    auto value = transaction_.get(key);
-    if (value.has_value()) {
-        return "VALUE: " + value.value() + "\n";
-    }
-    return "NOT_FOUND\n";
-}
-
-std::string ClientHandler::handleSet(const std::string& key, const std::string& value) {
-    transaction_.set(key, value);
-    return "OK\n";
-}
-
-std::string ClientHandler::handleDelete(const std::string& key) {
-    transaction_.remove(key);
-    return "OK\n";
-}
-
-std::string ClientHandler::handleExists(const std::string& key) {
-    return transaction_.exists(key) ? "EXISTS\n" : "NOT_EXISTS\n";
-}
-
-std::string ClientHandler::handleBegin() {
-    if (transaction_.getState() == TransactionState::IDLE) {
-        transaction_.begin();
-        return "TRANSACTION_STARTED\n";
-    }
-    return "ERROR: Transaction already active\n";
-}
-
-std::string ClientHandler::handleCommit() {
-    if (transaction_.getState() == TransactionState::ACTIVE) {
-        transaction_.commit();
-        return "COMMITTED\n";
-    }
-    return "ERROR: No active transaction\n";
-}
-
-std::string ClientHandler::handleRollback() {
-    if (transaction_.getState() == TransactionState::ACTIVE) {
-        transaction_.rollback();
-        return "ROLLED_BACK\n";
-    }
-    return "ERROR: No active transaction\n";
+    // Паттерн Command: инкапсулированное выполнение бизнес-логики
+    return command_obj->execute(transaction_);
 }
 
 std::vector<std::string> ClientHandler::tokenize(const std::string& str) {

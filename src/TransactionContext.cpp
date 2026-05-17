@@ -1,81 +1,94 @@
 #include "TransactionContext.h"
+#include <iostream>
 
-TransactionContext::TransactionContext() 
-    : state_(TransactionState::IDLE), has_changes_(false) {}
-
-void TransactionContext::begin() {
-    if (state_ == TransactionState::IDLE) {
-        local_store_.clear();
-        deleted_keys_.clear();
-        state_ = TransactionState::ACTIVE;
-        has_changes_ = false;
-    }
+// --- Реализация методов IdleState ---
+void IdleState::begin(TransactionContext& ctx) {
+    ctx.clearLocal();
+    ctx.changeState(std::make_unique<ActiveState>());
 }
 
-void TransactionContext::commit() {
-    if (state_ == TransactionState::ACTIVE && has_changes_) {
-        auto& store = KeyValueStore::getInstance();
-        for (const auto& [key, value] : local_store_) {
-            store.set(key, value);
-        }
-        for (const auto& [key, _] : deleted_keys_) {
-            store.remove(key);
-        }
-    }
-    local_store_.clear();
-    deleted_keys_.clear();
-    state_ = TransactionState::IDLE;
+std::optional<std::string> IdleState::get(TransactionContext&, const std::string& key) {
+    return KeyValueStore::getInstance().get(key);
 }
 
-void TransactionContext::rollback() {
-    if (state_ == TransactionState::ACTIVE) {
-        local_store_.clear();
-        deleted_keys_.clear();
-        state_ = TransactionState::IDLE; 
-    }
+void IdleState::set(TransactionContext&, const std::string& key, const std::string& value) {
+    KeyValueStore::getInstance().set(key, value);
 }
 
-std::optional<std::string> TransactionContext::get(const std::string& key) {
-    if (state_ == TransactionState::ACTIVE) {
-        if (deleted_keys_.find(key) != deleted_keys_.end()) {
-            return std::nullopt;
-        }
-        auto it = local_store_.find(key);
-        if (it != local_store_.end()) {
-            return it->second;
-        }
+void IdleState::remove(TransactionContext&, const std::string& key) {
+    KeyValueStore::getInstance().remove(key);
+}
+
+bool IdleState::exists(TransactionContext&, const std::string& key) {
+    return KeyValueStore::getInstance().exists(key);
+}
+
+// --- Реализация методов ActiveState ---
+void ActiveState::commit(TransactionContext& ctx) {
+    auto& store = KeyValueStore::getInstance();
+    
+    // Переносим локальные атомарные изменения в глобальную базу
+    for (const auto& [key, value] : ctx.getLocalStore()) {
+        store.set(key, value);
+    }
+    for (const auto& [key, _] : ctx.getDeletedKeys()) {
+        store.remove(key);
+    }
+    
+    ctx.clearLocal();
+    ctx.changeState(std::make_unique<IdleState>());
+}
+
+void ActiveState::rollback(TransactionContext& ctx) {
+    ctx.clearLocal();
+    ctx.changeState(std::make_unique<IdleState>());
+}
+
+std::optional<std::string> ActiveState::get(TransactionContext& ctx, const std::string& key) {
+    if (ctx.getDeletedKeys().find(key) != ctx.getDeletedKeys().end()) {
+        return std::nullopt;
+    }
+    auto& local = ctx.getLocalStore();
+    auto it = local.find(key);
+    if (it != local.end()) {
+        return it->second;
     }
     return KeyValueStore::getInstance().get(key);
 }
 
-void TransactionContext::set(const std::string& key, const std::string& value) {
-    if (state_ == TransactionState::ACTIVE) {
-        local_store_[key] = value;
-        deleted_keys_.erase(key);
-        has_changes_ = true;
-    } else {
-        KeyValueStore::getInstance().set(key, value);
-    }
+void ActiveState::set(TransactionContext& ctx, const std::string& key, const std::string& value) {
+    ctx.getLocalStore()[key] = value;
+    ctx.getDeletedKeys().erase(key);
 }
 
-void TransactionContext::remove(const std::string& key) {
-    if (state_ == TransactionState::ACTIVE) {
-        local_store_.erase(key);
-        deleted_keys_[key] = true;
-        has_changes_ = true;
-    } else {
-        KeyValueStore::getInstance().remove(key);
-    }
+void ActiveState::remove(TransactionContext& ctx, const std::string& key) {
+    ctx.getLocalStore().erase(key);
+    ctx.getDeletedKeys()[key] = true;
 }
 
-bool TransactionContext::exists(const std::string& key) {
-    if (state_ == TransactionState::ACTIVE) {
-        if (deleted_keys_.find(key) != deleted_keys_.end()) {
-            return false;
-        }
-        if (local_store_.find(key) != local_store_.end()) {
-            return true;
-        }
+bool ActiveState::exists(TransactionContext& ctx, const std::string& key) {
+    if (ctx.getDeletedKeys().find(key) != ctx.getDeletedKeys().end()) {
+        return false;
+    }
+    if (ctx.getLocalStore().find(key) != ctx.getLocalStore().end()) {
+        return true;
     }
     return KeyValueStore::getInstance().exists(key);
+}
+
+// --- Реализация самого TransactionContext ---
+TransactionContext::TransactionContext() {
+    state_ = std::make_unique<IdleState>();
+}
+
+void TransactionContext::begin() { state_->begin(*this); }
+void TransactionContext::commit() { state_->commit(*this); }
+void TransactionContext::rollback() { state_->rollback(*this); }
+std::optional<std::string> TransactionContext::get(const std::string& key) { return state_->get(*this, key); }
+void TransactionContext::set(const std::string& key, const std::string& value) { state_->set(*this, key, value); }
+void TransactionContext::remove(const std::string& key) { state_->remove(*this, key); }
+bool TransactionContext::exists(const std::string& key) { return state_->exists(*this, key); }
+
+void TransactionContext::changeState(std::unique_ptr<ITransactionState> new_state) {
+    state_ = std::move(new_state);
 }
