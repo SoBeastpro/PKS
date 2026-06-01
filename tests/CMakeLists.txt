@@ -1,6 +1,3 @@
-cmake_minimum_required(VERSION 3.16)
-project(KeyValueServerTests LANGUAGES CXX)
-
 include(FetchContent)
 FetchContent_Declare(
   Catch2
@@ -9,16 +6,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Catch2)
 
-# ==========================================
-# 1. Основной исполняемый файл UNIT-ТЕСТОВ (Catch2)
-# ==========================================
+
 add_executable(run_unit_tests test_store.cpp)
 target_include_directories(run_unit_tests PRIVATE ../include)
 target_link_libraries(run_unit_tests PRIVATE kv_core Catch2::Catch2WithMain)
 
-# ==========================================
-# 2. МИНИ-ПРОГРАММЫ СЦЕНАРИЕВ (Пункт 4 задания)
-# ==========================================
+
 # Мини-программа 1: Сценарий изоляции
 add_executable(scenario_isolation scenario_isolation.cpp)
 target_include_directories(scenario_isolation PRIVATE ../include)

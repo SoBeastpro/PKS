@@ -1,10 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include "KeyValueStore.h"
 
-TEST_CASE("KeyValueStore - Набор из 7 тестов для каждой функции", "[store]") {
+TEST_CASE("KeyValueStore - 7 test for each function", "[store]") {
     auto& store = KeyValueStore::getInstance();
 
-    SECTION("Функция set() и get() — 7 различных тестов") {
+    SECTION("function set() and get() - 7 tests:") {
         // Тест 1: Стандартная запись и чтение (Позитивный)
         store.set("key1", "val1");
         REQUIRE(store.get("key1") == "val1");
@@ -34,7 +34,7 @@ TEST_CASE("KeyValueStore - Набор из 7 тестов для каждой ф
         REQUIRE(store.get("absent_key_999") == std::nullopt);
     }
 
-    SECTION("Функция exists() — 7 различных тестов") {
+    SECTION("Function exists() - 7 tests:") {
         // Тест 1: Проверка существования стандартного ключа
         store.set("ex_key", "1");
         REQUIRE(store.exists("ex_key") == true);
@@ -61,7 +61,7 @@ TEST_CASE("KeyValueStore - Набор из 7 тестов для каждой ф
         REQUIRE(store.exists("to_delete") == false);
     }
 
-    SECTION("Функция remove() — 7 различных тестов") {
+    SECTION("Function remove() - 7 tests:") {
         // Тест 1: Удаление стандартного существующего ключа
         store.set("rem1", "v");
         store.remove("rem1");

@@ -4,6 +4,15 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+    #include <winsock2.h>
+#else
+    #include <sys/types.h>
+    #include <sys/socket.h>
+    #include <netinet/in.h>
+    #include <unistd.h>
+#endif
+
 class ClientHandler {
 public:
     explicit ClientHandler(SOCKET client_socket);

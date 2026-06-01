@@ -1,0 +1,5 @@
+build/
+Build/
+.git/
+.vscode/
+.idea/
